@@ -9542,93 +9542,56 @@ def fiberPropertiesPlotting(modelfile, natfibers, exofibers, natoutputs, exooutp
     """, raw=True)
     return 
 
-# function for plotting the toe trajectories through different files. 
-def toeTrajectoryPlotting(nattoefiler, nattoefilel, exotoefiler, exotoefilel):
-    # load in the files
-    nat_toe_r = osim.TimeSeriesTable(nattoefiler)
-    nat_toe_l = osim.TimeSeriesTable(nattoefilel)
-    exo_toe_r = osim.TimeSeriesTable(exotoefiler)
-    exo_toe_l = osim.TimeSeriesTable(exotoefilel)
-    # get the time
-    nattime = nat_toe_r.getIndependentColumn()
-    exotime = exo_toe_r.getIndependentColumn()
+# function for plotting the toe trajectories across an arbitrary set of conditions/files.
+# `files` is a dict keyed by condition name (e.g. 'natural', 'short-stiff', 'long-stiff',
+# 'long-compliant', 'medium-original'), each value a dict with optional 'r' and/or 'l' keys
+# giving the toe trajectory file for that side. Pass only one side per condition for a
+# 5-file plot, or both sides for a 10-file plot - one figure is made per side that is present.
+def toeTrajectoryPlotting(files):
+    marker_columns = {
+        'r': ('/bodyset/toes_r/bigToeR|position_1', '/bodyset/toes_r/bigToeR|position_2', '/bodyset/toes_r/bigToeR|position_3'),
+        'l': ('/bodyset/toes_l/bigToeL|position_1', '/bodyset/toes_l/bigToeL|position_2', '/bodyset/toes_l/bigToeL|position_3'),
+    }
+    side_labels = {'r': 'Right', 'l': 'Left'}
+    axis_labels = ['X', 'Y', 'Z']
 
-    # Extract the toe trajectory data
-    nat_toe_l_x = nat_toe_l.getDependentColumn('/bodyset/toes_l/bigToeL|position_1').to_numpy()
-    nat_toe_l_y = nat_toe_l.getDependentColumn('/bodyset/toes_l/bigToeL|position_2').to_numpy()
-    nat_toe_l_z = nat_toe_l.getDependentColumn('/bodyset/toes_l/bigToeL|position_3').to_numpy()
-    exo_toe_l_x = exo_toe_l.getDependentColumn('/bodyset/toes_l/bigToeL|position_1').to_numpy()           
-    exo_toe_l_y = exo_toe_l.getDependentColumn('/bodyset/toes_l/bigToeL|position_2').to_numpy()
-    exo_toe_l_z = exo_toe_l.getDependentColumn('/bodyset/toes_l/bigToeL|position_3').to_numpy()
+    palette = plt.cm.tab10.colors
+    condition_colors = {cond: palette[i % len(palette)] for i, cond in enumerate(files.keys())}
 
-    nat_toe_r_x = nat_toe_r.getDependentColumn('/bodyset/toes_r/bigToeR|position_1').to_numpy()
-    nat_toe_r_y = nat_toe_r.getDependentColumn('/bodyset/toes_r/bigToeR|position_2').to_numpy()
-    nat_toe_r_z = nat_toe_r.getDependentColumn('/bodyset/toes_r/bigToeR|position_3').to_numpy()
-    exo_toe_r_x = exo_toe_r.getDependentColumn('/bodyset/toes_r/bigToeR|position_1').to_numpy()
-    exo_toe_r_y = exo_toe_r.getDependentColumn('/bodyset/toes_r/bigToeR|position_2').to_numpy()
-    exo_toe_r_z = exo_toe_r.getDependentColumn('/bodyset/toes_r/bigToeR|position_3').to_numpy()
+    trajectories = {cond: {} for cond in files}
 
-    # create a figure with 3 subplots that has 3 rows, one for each of the toe position trajectories 
-    fig, axes = plt.subplots(nrows=3, ncols=1, figsize=(10, 15))
+    for side in ('r', 'l'):
+        conditions_with_side = [cond for cond, paths in files.items() if paths.get(side)]
+        if not conditions_with_side:
+            continue
 
-    axes[0].plot(nattime, nat_toe_l_x, label='Natural Left Toe X', color='blue')
-    axes[0].plot(exotime, exo_toe_l_x, label='Exo Left Toe X', color='red')
-    axes[0].set_title('Toe X Position')
-    axes[0].set_xlabel('Time (s)')
-    axes[0].set_ylabel('X Position (m)')
-    axes[0].legend()
+        fig, axes = plt.subplots(nrows=3, ncols=1, figsize=(10, 12))
+        for cond in conditions_with_side:
+            table = osim.TimeSeriesTable(files[cond][side])
+            time = np.array(table.getIndependentColumn())
+            colx, coly, colz = marker_columns[side]
+            x = table.getDependentColumn(colx).to_numpy()
+            y = table.getDependentColumn(coly).to_numpy()
+            z = table.getDependentColumn(colz).to_numpy()
 
-    # Plot Y position
-    axes[1].plot(nattime, nat_toe_l_y, label='Natural Left Toe Y', color='blue')
-    axes[1].plot(exotime, exo_toe_l_y, label='Exo Left Toe Y', color='red')
-    axes[1].set_title('Toe Y Position')
-    axes[1].set_xlabel('Time (s)')
-    axes[1].set_ylabel('Y Position (m)')
-    axes[1].legend()
+            trajectories[cond][side] = {'time': time, 'x': x, 'y': y, 'z': z}
 
-    # Plot Z position
-    axes[2].plot(nattime, nat_toe_l_z, label='Natural Left Toe Z', color='blue')
-    axes[2].plot(exotime, exo_toe_l_z, label='Exo Left Toe Z', color='red')
-    axes[2].set_title('Toe Z Position')
-    axes[2].set_xlabel('Time (s)')
-    axes[2].set_ylabel('Z Position (m)')
-    axes[2].legend()
+            color = condition_colors[cond]
+            axes[0].plot(time, x, label=cond, color=color)
+            axes[1].plot(time, y, label=cond, color=color)
+            axes[2].plot(time, z, label=cond, color=color)
 
-    plt.tight_layout()
-    plt.show()
+        for i, axis_label in enumerate(axis_labels):
+            axes[i].set_title(f'{side_labels[side]} Toe {axis_label} Position')
+            axes[i].set_xlabel('Time (s)')
+            axes[i].set_ylabel(f'{axis_label} Position (m)')
+            axes[i].legend(loc='best', fontsize='small')
 
-    # now do the same for the right side
-    fig, axes = plt.subplots(nrows=3, ncols=1, figsize=(10, 15))
+        fig.suptitle(f'{side_labels[side]} Toe Trajectories')
+        plt.tight_layout()
+        plt.show()
 
-    axes[0].plot(nattime, nat_toe_r_x, label='Natural Right Toe X', color='blue')
-    axes[0].plot(exotime, exo_toe_r_x, label='Exo Right Toe X', color='red')
-    axes[0].set_title('Toe X Position')
-    axes[0].set_xlabel('Time (s)')
-    axes[0].set_ylabel('X Position (m)')
-    axes[0].legend()
-
-    # Plot Y position
-    axes[1].plot(nattime, nat_toe_r_y, label='Natural Right Toe Y', color='blue')
-    axes[1].plot(exotime, exo_toe_r_y, label='Exo Right Toe Y', color='red')
-    axes[1].set_title('Toe Y Position')
-    axes[1].set_xlabel('Time (s)')
-    axes[1].set_ylabel('Y Position (m)')
-    axes[1].legend()
-
-    # Plot Z position
-    axes[2].plot(nattime, nat_toe_r_z, label='Natural Right Toe Z', color='blue')
-    axes[2].plot(exotime, exo_toe_r_z, label='Exo Right Toe Z', color='red')
-    axes[2].set_title('Toe Z Position')
-    axes[2].set_xlabel('Time (s)')
-    axes[2].set_ylabel('Z Position (m)')
-    axes[2].legend()
-
-    plt.tight_layout()
-    plt.show()
-
-    
-    
-    return
+    return trajectories
 
 ###### - also generate a muscle activity plot between the conditions and save
 # TODO: add muscle activity plotting here
